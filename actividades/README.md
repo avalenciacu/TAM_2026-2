@@ -30,3 +30,6 @@ Sube los PDFs RETIE en la interfaz. El original menciona 2._Libro_1___Disposicio
 python -m unittest discover -s actividades/tests
 ```
 No se ha realizado despliegue ni entrenamiento de extremo a extremo.
+
+## Resultados recibidos
+Los cuatro modelos .keras se recibieron y se probaron con Keras 3.13.2, backend Torch, fuera de Streamlit. Deben subirse a actividades/models; no es necesario reentrenarlos. No se recibieron JSON de métricas. Para la sección 4 se recibió un índice de 165 fragmentos, dimensión 768, y se añadió un lector en app.py; coloca el JSON en actividades/recursos/seccion_4/retie_dinamico.json y el PDF en su subcarpeta documentos. Queda pendiente subir binarios y el índice completo, recibir la sección 3 y probar el despliegue real.
