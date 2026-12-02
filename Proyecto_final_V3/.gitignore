@@ -1,0 +1,5 @@
+__pycache__/
+.pytest_cache/
+HASYv2/
+*.tar.bz2
+.venv/
