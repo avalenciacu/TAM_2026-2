@@ -10,7 +10,7 @@ st.write("Fuego △ · Agua ∼ · Tierra ○ · Aire ×")
 st.write("Dibuja una runa con el dedo o el mouse.")
 p = Path(__file__).parent / "modelo_simbolos.keras"
 if not p.exists():
-    st.warning("Sube el nuevo modelo_simbolos.keras de Colab a Proyecto_final_V2.")
+    st.warning("Sube el nuevo modelo_simbolos.keras de Colab a proyecto_final/v2.")
     st.stop()
 
 @st.cache_resource
