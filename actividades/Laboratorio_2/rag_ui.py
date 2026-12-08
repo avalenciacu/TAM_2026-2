@@ -1,0 +1,73 @@
+import os
+import sys
+import hashlib
+from pathlib import Path
+import streamlit as st
+
+def mostrar():
+    st.header("Agentes de inteligencia artificial — RAG")
+    st.caption("Conecta Ollama, carga un PDF y pregunta sobre su contenido.")
+    # Las direcciones remotas deben estar autorizadas por el administrador.
+    for key in ("OLLAMA_ALLOWED_URLS","OLLAMA_REMOTE_TOKEN"):
+        try:
+            val=st.secrets.get(key)
+            if val: os.environ[key]=str(val)
+        except Exception:
+            pass
+    path=str(Path(__file__).with_name("rag"))
+    if path not in sys.path: sys.path.insert(0,path)
+    from modelo import Servidor
+    from rag import RAG
+    s=st.session_state
+    def limpiar():
+        old=s.pop("lab2_rag",None)
+        if old:
+            try: old.cerrar()
+            except Exception: pass
+        s.pop("lab2_pdf",None)
+        s.pop("lab2_chat",None)
+    origen=st.radio("Origen del servidor",["Ubuntu","Colab","Otro"],horizontal=True)
+    url=st.text_input("Dirección del servidor Ollama",placeholder="Pega la dirección de conexión")
+    if s.get("lab2_conexion")!=(origen,url):
+        s.pop("lab2_servidor",None); limpiar()
+    if st.button("Conectar",disabled=not url.strip()):
+        try:
+            srv=Servidor(url)
+            with st.spinner("Comprobando Ollama y los modelos..."): srv.probar()
+            limpiar(); s.lab2_servidor=srv; s.lab2_conexion=(origen,url)
+        except Exception as e:
+            s.pop("lab2_servidor",None); limpiar(); st.error(str(e))
+    srv=s.get("lab2_servidor")
+    if not srv:
+        st.info("Standby — esperando servidor Ollama")
+        st.caption("En ejecución local: http://localhost:11434. En Streamlit Cloud: URL HTTPS autorizada y accesible.")
+        return
+    try: srv.comprobar()
+    except Exception:
+        s.pop("lab2_servidor",None); limpiar(); st.warning("Servidor desconectado. Vuelve a conectar."); return
+    st.success("Conexión exitosa")
+    if st.button("Desconectar"):
+        s.pop("lab2_servidor",None); limpiar(); st.rerun()
+    pdf=st.file_uploader("Cargar documento PDF",type=["pdf"])
+    if not pdf: limpiar(); return
+    data=pdf.getvalue()
+    fingerprint=(hashlib.sha256(data).hexdigest(),pdf.name)
+    if s.get("lab2_pdf")!=fingerprint:
+        limpiar()
+        try:
+            with st.spinner("Procesando documento..."): s.lab2_rag=RAG(srv,data,pdf.name)
+            s.lab2_pdf=fingerprint; s.lab2_chat=[]
+        except Exception as e: st.error(str(e)); return
+    st.caption("Consultas restringidas al PDF. Los fragmentos se verifican literalmente; la relevancia no es infalible.")
+    for q,r in s.lab2_chat:
+        with st.chat_message("user"): st.text(q)
+        with st.chat_message("assistant"):
+            st.text(r["respuesta"])
+            for f in r["fuentes"]: st.caption(f'{f["archivo"]} — página {f["pagina"]}')
+    q=st.chat_input("Pregunta sobre el documento")
+    if q:
+        try:
+            with st.spinner("Buscando evidencia..."): r=s.lab2_rag.preguntar(q)
+            s.lab2_chat.append((q,r)); st.rerun()
+        except Exception:
+            s.pop("lab2_servidor",None); limpiar(); st.warning("Consulta interrumpida. Vuelve a conectar.")

@@ -1,0 +1,18 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><style>
+body{margin:0;font-family:sans-serif;color:#777}canvas{width:280px;height:280px;max-width:100%;touch-action:none;border:1px solid #888;border-radius:8px;background:black;display:block}button{margin-top:8px;padding:6px 12px;cursor:pointer}</style>
+<canvas id="c" width="280" height="280" aria-label="Lienzo de dibujo"></canvas><button id="clear">Borrar dibujo</button>
+<script>
+const c=document.getElementById("c"),ctx=c.getContext("2d");let down=false;
+function send(type,extra={}){window.parent.postMessage({isStreamlitMessage:true,type,...extra},"*")}
+function reset(){ctx.fillStyle="black";ctx.fillRect(0,0,280,280)}
+function value(){send("streamlit:setComponentValue",{value:c.toDataURL("image/png"),dataType:"json"})}
+function point(e){let r=c.getBoundingClientRect();return [(e.clientX-r.left)*280/r.width,(e.clientY-r.top)*280/r.height]}
+ctx.strokeStyle="white";ctx.fillStyle="white";ctx.lineWidth=22;ctx.lineCap="round";ctx.lineJoin="round";reset();
+c.addEventListener("pointerdown",e=>{e.preventDefault();down=true;c.setPointerCapture(e.pointerId);let [x,y]=point(e);ctx.beginPath();ctx.fillStyle="white";ctx.arc(x,y,11,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(x,y)});
+c.addEventListener("pointermove",e=>{if(!down)return;ctx.lineTo(...point(e));ctx.stroke()});
+function end(){if(down){down=false;value()}}
+c.addEventListener("pointerup",end);c.addEventListener("pointercancel",end);
+document.getElementById("clear").onclick=()=>{reset();send("streamlit:setComponentValue",{value:null,dataType:"json"})};
+window.addEventListener("message",e=>{if(e.data.type==="streamlit:render"){send("streamlit:setFrameHeight",{height:330})}});
+send("streamlit:componentReady",{apiVersion:1});send("streamlit:setFrameHeight",{height:330});
+</script></html>
