@@ -39,6 +39,41 @@ def mapas(a,titulo,key):
     fig.tight_layout(); st.pyplot(fig); plt.close(fig)
 
 
+def activaciones_mlp(m, digit):
+    import keras
+    x=digit.mnist_vector.astype(np.float32).reshape(1,784)
+    st.write("**Propagación real de la red densa**")
+    st.caption("Entrada: 784 intensidades en orden de filas, con el rango original 0–255.")
+    fig,ax=plt.subplots(figsize=(7,2))
+    ax.plot(np.arange(784),x[0],lw=.8,color="#2563eb")
+    ax.set(xlabel="Índice del píxel",ylabel="Intensidad",ylim=(0,255))
+    fig.tight_layout(); st.pyplot(fig); plt.close(fig)
+    layers=[l for l in m.layers if isinstance(l,keras.layers.Dense)]
+    if not layers:
+        st.caption("No se encontraron capas densas para inspeccionar.")
+        return
+    sub=keras.Model(m.inputs,[l.output for l in layers])
+    outputs=sub(x,training=False)
+    if not isinstance(outputs,(list,tuple)): outputs=[outputs]
+    for i,(layer,out) in enumerate(zip(layers,outputs)):
+        v=np.asarray(out)[0].ravel()
+        act=getattr(layer.activation,"__name__","activación")
+        with st.expander(f"Capa densa {i+1} · {len(v)} neuronas · {act}",expanded=True):
+            fig,ax=plt.subplots(figsize=(7,2.7))
+            ax.bar(np.arange(len(v)),v,color="#2563eb",width=.85)
+            ax.axhline(0,color="gray",lw=.7)
+            ax.set(xlabel="Índice de neurona",ylabel="Activación")
+            if i==len(layers)-1 and len(v)==10:
+                ax.set_xticks(range(10))
+                if act=="softmax": ax.set_ylim(0,1)
+            ax.grid(axis="y",alpha=.2)
+            fig.tight_layout(); st.pyplot(fig); plt.close(fig)
+            if act=="relu":
+                st.caption(f"Neuronas con salida positiva: {np.count_nonzero(v>0)} de {len(v)}. ReLU anula los valores negativos antes de pasar a la siguiente capa.")
+            elif act=="softmax":
+                st.caption(f"Clase de mayor salida: {int(np.argmax(v))}.")
+    st.caption("Las barras son activaciones reales, no pesos ni mapas espaciales. Una activación alta no identifica por sí sola un trazo concreto.")
+
 def panel(im,cnn,invert=None):
     import keras
     key="cnn" if cnn else "mlp"
@@ -75,8 +110,10 @@ def panel(im,cnn,invert=None):
             st.image(p.segmented_digit.mnist_28x28,width=140,caption="Dígito centrado 28 × 28")
         st.write("Entrada: tensor 28 × 28 × 1" if cnn else "Entrada: vector de 784 píxeles")
         st.caption("Rango 0–1" if cnn else "Rango 0–255")
-    if not cnn: return r
     idx=0 if r.num_digits==1 else st.selectbox("Dígito para inspeccionar",range(r.num_digits),format_func=lambda j:f"Dígito {j+1}",key=key+"idx")
+    if not cnn:
+        activaciones_mlp(m,r.digit_predictions[idx].segmented_digit)
+        return r
     img=r.digit_predictions[idx].segmented_digit.mnist_28x28.astype(np.float32)
     x=img.reshape(1,28,28,1)/255
     st.write("**Propagación real de la entrada seleccionada**")
