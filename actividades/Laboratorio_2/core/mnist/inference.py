@@ -55,6 +55,7 @@ def predict_number_from_image(
     image_source: Union[np.ndarray, Image.Image, str],
     model: "tf.keras.Model | None" = None,
     normalizar: bool = False,
+    invert: bool | None = None,
 ) -> NumberRecognitionResult:
     """
     Ejecuta el pipeline completo de extremo a extremo sobre una imagen con el MLP
@@ -63,7 +64,7 @@ def predict_number_from_image(
     if model is None:
         model = load_trained_model()
 
-    preprocessed = preprocess_full_image(image_source)
+    preprocessed = preprocess_full_image(image_source, invert=invert)
     segmentation = segment_digits(preprocessed)
 
     num_digits = len(segmentation.digits)
@@ -129,6 +130,7 @@ def predict_number_from_image(
 def predict_number_from_image_cnn(
     image_source: Union[np.ndarray, Image.Image, str],
     cnn_model: "tf.keras.Model | None" = None,
+    invert: bool | None = None,
 ) -> NumberRecognitionResult:
     """
     Ejecuta el pipeline completo de reconocimiento (0 a 99) utilizando la segmentación
@@ -138,7 +140,7 @@ def predict_number_from_image_cnn(
     if cnn_model is None:
         cnn_model = load_trained_cnn_model()
 
-    preprocessed = preprocess_full_image(image_source)
+    preprocessed = preprocess_full_image(image_source, invert=invert)
     segmentation = segment_digits(preprocessed)
 
     num_digits = len(segmentation.digits)
