@@ -1,4 +1,5 @@
-import uuid, tempfile
+import uuid, tempfile, time
+import httpx
 from pathlib import Path
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -6,7 +7,7 @@ from langchain_chroma import Chroma
 from modelo import CONFIG
 from arnes import arnes, entrada_valida, RECHAZO
 class RAG:
-    def __init__(self, servidor, contenido, nombre):
+    def __init__(self, servidor, contenido, nombre, progreso=None):
         if not contenido.startswith(b"%PDF-") or len(contenido)>25*1024*1024: raise ValueError("PDF inválido o superior a 25 MB")
         self.servidor=servidor; self.nombre=Path(nombre).name
         with tempfile.TemporaryDirectory() as tmp:
@@ -16,7 +17,24 @@ class RAG:
         if not docs: raise ValueError("El PDF no contiene texto extraíble")
         self.docs=docs
         self.split_docs=RecursiveCharacterTextSplitter(chunk_size=CONFIG["chunk_size"],chunk_overlap=CONFIG["chunk_overlap"]).split_documents(docs)
-        self.db=Chroma.from_documents(self.split_docs,servidor.embeddings(),collection_name="tam_"+uuid.uuid4().hex)
+        total=len(self.split_docs)
+        if progreso: progreso(0,total)
+        self.db=Chroma(embedding_function=servidor.embeddings(),collection_name="tam_"+uuid.uuid4().hex)
+        try:
+            for inicio in range(0,total,8):
+                lote=self.split_docs[inicio:inicio+8]
+                ids=[str(i) for i in range(inicio,inicio+len(lote))]
+                for intento in range(3):
+                    try:
+                        self.db.add_documents(lote,ids=ids)
+                        break
+                    except (httpx.TimeoutException,httpx.TransportError):
+                        if intento==2: raise
+                        time.sleep(2**intento)
+                if progreso: progreso(inicio+len(lote),total)
+        except Exception:
+            self.cerrar()
+            raise
     def buscar(self,query):
         return self.db.similarity_search(query,k=min(CONFIG["k"],len(self.split_docs)))
     def preguntar(self,query):

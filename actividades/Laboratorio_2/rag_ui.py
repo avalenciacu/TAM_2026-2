@@ -59,9 +59,20 @@ def mostrar():
     if s.get("lab2_pdf")!=fingerprint:
         limpiar()
         try:
-            with st.spinner("Procesando documento..."): s.lab2_rag=RAG(srv,data,pdf.name)
+            barra=st.progress(0,text="Extrayendo texto del PDF...")
+            def progreso(actual,total):
+                barra.progress(actual/total,text=f"Indexando fragmentos: {actual} de {total}")
+            s.lab2_rag=RAG(srv,data,pdf.name,progreso=progreso)
             s.lab2_pdf=fingerprint; s.lab2_chat=[]
-        except Exception as e: st.error(str(e)); return
+            barra.empty()
+            st.success("Documento indexado correctamente.")
+        except Exception as e:
+            limpiar()
+            st.error("No se pudo indexar el PDF. Comprueba que Ollama y ngrok sigan activos.")
+            if isinstance(e,ValueError): st.warning(str(e))
+            else: st.caption(f"Tipo de error: {type(e).__name__}")
+            if st.button("Reintentar indexación"): st.rerun()
+            return
     st.caption("Consultas restringidas al PDF. Los fragmentos se verifican literalmente; la relevancia no es infalible.")
     for q,r in s.lab2_chat:
         with st.chat_message("user"): st.text(q)

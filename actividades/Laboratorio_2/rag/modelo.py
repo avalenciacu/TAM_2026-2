@@ -35,11 +35,10 @@ class Servidor:
             if nombre not in modelos and nombre + ":latest" not in modelos: raise ValueError("Falta modelo: " + nombre)
         return modelos
     def llm(self):
-        return ChatOllama(model=CONFIG["model"], base_url=self.url, temperature=CONFIG["temperature"], format="json", client_kwargs={"headers":self.headers,"timeout":120,"follow_redirects":False})
+        return ChatOllama(model=CONFIG["model"], base_url=self.url, temperature=CONFIG["temperature"], format="json", client_kwargs={"headers":self.headers,"timeout":300,"follow_redirects":False})
     def embeddings(self):
-        return OllamaEmbeddings(model=CONFIG["embedding"], base_url=self.url, client_kwargs={"headers":self.headers,"timeout":120,"follow_redirects":False})
+        return OllamaEmbeddings(model=CONFIG["embedding"], base_url=self.url, client_kwargs={"headers":self.headers,"timeout":300,"follow_redirects":False})
     def probar(self):
         modelos=self.comprobar()
         self.embeddings().embed_query("prueba")
-        self.llm().invoke("Devuelve un objeto JSON vacío.")
         return modelos
