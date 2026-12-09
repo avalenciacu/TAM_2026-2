@@ -44,13 +44,10 @@ def panel(im,cnn,invert=None):
     key="cnn" if cnn else "mlp"
     st.subheader("CNN · convolucional" if cnn else "MLP · densa")
     m=load_trained_cnn_model() if cnn else load_trained_model()
-    st.caption("Modelo de Santiago Galeano")
     st.markdown(f"**Parámetros:** {m.count_params():,}")
-    with st.expander("Datos del modelo"):
-        metric="cnn_training_metrics.json" if cnn else "training_metrics.json"
-        info=json.loads((ROOT/"assets/mnist/models"/metric).read_text())
-        st.write(f"Exactitud MNIST reportada: {info['test_accuracy']:.2%}")
-        st.caption("Proporción de aciertos en el conjunto de prueba original; no mide los dibujos actuales.")
+    metric="cnn_training_metrics.json" if cnn else "training_metrics.json"
+    info=json.loads((ROOT/"assets/mnist/models"/metric).read_text())
+    st.markdown(f"**Exactitud reportada:** {info['test_accuracy']:.2%}")
     arquitectura(m)
     if im is None:
         st.info("Dibuja o carga un número para observar las activaciones reales.")
