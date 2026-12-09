@@ -11,3 +11,6 @@ En Cloud, localhost apunta a la máquina de Cloud, no al usuario. Usa un túnel 
 No se requiere Ollama para las primeras cuatro secciones. El arnés devuelve citas verificadas literalmente, no garantiza relevancia semántica perfecta. Los PDF no se guardan en GitHub.
 
 Los modelos y los recursos originales extraídos están en modelos/ y rag/. Las curvas históricas de entrenamiento no estaban en el ZIP; las métricas mostradas se calculan en inferencia. 
+
+## Actualización de interfaz
+Galerías de pesos MLP y kernels CNN, centrado por centro de masa, gráficos completos de regresión y series, experimento opcional de activaciones. Referencia conceptual: https://github.com/sgaleanoca/TAM_Repo/tree/main/Actividades/TAM_Lab (no se trasladaron pesos ni código literal). Se mantienen modelos propios. El túnel ngrok del propietario está autorizado por URL exacta; otros requieren OLLAMA_ALLOWED_URLS en Secrets. Introducir usuario y contraseña Basic en la sesión; no guardar en GitHub. No se usa Bearer en esta versión. Las gráficas de activación teóricas no son resultados de entrenamientos.

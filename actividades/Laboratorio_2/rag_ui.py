@@ -8,7 +8,7 @@ def mostrar():
     st.header("Agentes de inteligencia artificial — RAG")
     st.caption("Conecta Ollama, carga un PDF y pregunta sobre su contenido.")
     # Las direcciones remotas deben estar autorizadas por el administrador.
-    for key in ("OLLAMA_ALLOWED_URLS","OLLAMA_REMOTE_TOKEN"):
+    for key in ("OLLAMA_ALLOWED_URLS",):
         try:
             val=st.secrets.get(key)
             if val: os.environ[key]=str(val)
@@ -28,15 +28,19 @@ def mostrar():
         s.pop("lab2_chat",None)
     origen=st.radio("Origen del servidor",["Ubuntu","Colab","Otro"],horizontal=True)
     url=st.text_input("Dirección del servidor Ollama",placeholder="Pega la dirección de conexión")
-    if s.get("lab2_conexion")!=(origen,url):
+    remoto=url.strip().rstrip("/") not in ("http://localhost:11434","http://127.0.0.1:11434")
+    usuario=st.text_input("Usuario del túnel",value="tam") if remoto else ""
+    clave=st.text_input("Contraseña del túnel",type="password") if remoto else ""
+    identidad=(origen,url,usuario,hashlib.sha256(clave.encode()).hexdigest())
+    if s.get("lab2_conexion")!=identidad:
         s.pop("lab2_servidor",None); limpiar()
     if st.button("Conectar",disabled=not url.strip()):
         try:
-            srv=Servidor(url)
+            srv=Servidor(url,usuario,clave)
             with st.spinner("Comprobando Ollama y los modelos..."): srv.probar()
-            limpiar(); s.lab2_servidor=srv; s.lab2_conexion=(origen,url)
+            limpiar(); s.lab2_servidor=srv; s.lab2_conexion=identidad
         except Exception as e:
-            s.pop("lab2_servidor",None); limpiar(); st.error(str(e))
+            s.pop("lab2_servidor",None); limpiar(); st.error("No se pudo conectar o procesar. Comprueba los datos y el servidor.")
     srv=s.get("lab2_servidor")
     if not srv:
         st.info("Standby — esperando servidor Ollama")

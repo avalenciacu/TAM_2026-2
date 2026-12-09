@@ -2,6 +2,7 @@ import json
 import numpy as np
 import pandas as pd
 import streamlit as st
+import matplotlib.pyplot as plt
 from common import ROOT,cargar_modelo,inferir,arquitectura
 
 @st.cache_data
@@ -18,9 +19,12 @@ def mostrar():
     serie=senal(cfg["n"],cfg["SEED"])
     t0=cfg["limite_val"]
     st.caption("Señal sintética original · ventana fija de 1000 muestras · horizonte directo de 200 muestras.")
-    with st.expander("Serie original y división cronológica"):
-        t=np.arange(len(serie))
-        st.line_chart(pd.DataFrame({k:np.where(mask,serie,np.nan) for k,mask in [("Entrenamiento",t<cfg["limite_train"]),("Validación",(t>=cfg["limite_train"])&(t<t0)),("Prueba",t>=t0)]},index=t))
+    st.latex(r"\hat{\mathbf y}_{t+1:t+200}=f_\theta(\mathbf x_{t-999:t})")
+    st.subheader("Señal original y partición cronológica")
+    fig,ax=plt.subplots(figsize=(12,3))
+    for a,b,k,c in [(0,cfg["limite_train"],"Entrenamiento","#137c80"),(cfg["limite_train"],t0,"Validación","#d97706"),(t0,len(serie),"Prueba","#7656a5")]:
+        ax.plot(np.arange(a,b),serie[a:b],label=k,color=c,lw=.8)
+    ax.legend(); ax.grid(alpha=.2); ax.set(xlabel="Muestra",ylabel="Señal"); fig.tight_layout(); st.pyplot(fig); plt.close(fig)
     names=st.multiselect("Arquitecturas",["DNN","RNN","LSTM","GRU"],default=["DNN","RNN","LSTM","GRU"])
     pasos=st.slider("Pasos autorregresivos",1,cfg["n_pasos"],cfg["n_pasos"])
     start=st.slider("Inicio de ventana en prueba",t0,len(serie)-w-p*pasos,t0,step=50)
@@ -46,10 +50,21 @@ def mostrar():
         auto[name]=np.r_[np.full(w,np.nan),pred]
         rows.append({"Modelo":name,"Parámetros":m.count_params(),"MSE directo":np.mean((real[:p]-pred[:p])**2),"MAE directo":np.mean(abs(real[:p]-pred[:p])),"MSE autorregresivo":np.mean((real-pred)**2),"MAE autorregresivo":np.mean(abs(real-pred))})
     st.subheader("Predicción directa")
-    st.line_chart(pd.DataFrame(directo,index=np.arange(start,start+w+p)))
+    dibujar(directo,start,w,p)
     st.subheader("Predicción autorregresiva")
-    st.line_chart(pd.DataFrame(auto,index=np.arange(start,start+w+len(real))))
+    dibujar(auto,start,w,len(real))
     df=pd.DataFrame(rows).set_index("Modelo")
     st.dataframe(df)
-    st.bar_chart(df[["MSE directo","MSE autorregresivo"]])
+    a,b=st.columns(2)
+    a.bar_chart(df[["MSE directo","MSE autorregresivo"]]); b.bar_chart(df[["MAE directo","MAE autorregresivo"]])
     st.caption("Errores recalculados sobre la ventana de prueba seleccionada. Los historiales por época no fueron exportados.")
+
+def dibujar(datos,start,w,h):
+    fig,ax=plt.subplots(figsize=(12,4))
+    t=np.arange(start,start+w+h)
+    for k,v in datos.items():
+        ax.plot(t,v,label=k,lw=2 if k in ("Entrada","Real") else 1.4,ls="--" if k not in ("Entrada","Real") else "-")
+    ax.axvspan(start+w,start+w+h-1,color="#137c80",alpha=.08)
+    ax.axvline(start+w,color="gray",ls=":")
+    ax.set(xlabel="Muestra",ylabel="Señal"); ax.legend(ncol=3); ax.grid(alpha=.2)
+    fig.tight_layout(); st.pyplot(fig); plt.close(fig)
