@@ -73,12 +73,14 @@ def mostrar():
             else: st.caption(f"Tipo de error: {type(e).__name__}")
             if st.button("Reintentar indexación"): st.rerun()
             return
-    st.caption("Consultas restringidas al PDF. Los fragmentos se verifican literalmente; la relevancia no es infalible.")
+    st.caption("Consultas restringidas al PDF. Las citas se verifican literalmente; la síntesis y su relevancia pueden contener errores.")
     for q,r in s.lab2_chat:
         with st.chat_message("user"): st.text(q)
         with st.chat_message("assistant"):
             st.text(r["respuesta"])
-            for f in r["fuentes"]: st.caption(f'{f["archivo"]} — página {f["pagina"]}')
+            for f in r["fuentes"]:
+                with st.expander(f'{f["archivo"]} — página {f["pagina"]}'): st.text(f["texto"])
+            if r.get("modo"): st.caption(r["modo"])
             if "tiempos" in r:
                 t=r["tiempos"]; st.caption(f"Recuperación: {t['recuperacion']:.1f} s · Selección: {t['seleccion']:.1f} s")
     q=st.chat_input("Pregunta sobre el documento")

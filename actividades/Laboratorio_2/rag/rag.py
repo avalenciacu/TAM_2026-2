@@ -5,7 +5,7 @@ from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_chroma import Chroma
 from modelo import CONFIG
-from arnes import arnes, entrada_valida, RECHAZO
+from arnes import arnes, entrada_valida, RECHAZO, terminos, cobertura
 class RAG:
     def __init__(self, servidor, contenido, nombre, progreso=None):
         if not contenido.startswith(b"%PDF-") or len(contenido)>25*1024*1024: raise ValueError("PDF inválido o superior a 25 MB")
@@ -36,7 +36,13 @@ class RAG:
             self.cerrar()
             raise
     def buscar(self,query):
-        return self.db.similarity_search(query,k=min(CONFIG["k"],len(self.split_docs)))
+        # Recuperación híbrida: significado y coincidencia de términos técnicos.
+        sem=self.db.similarity_search(query,k=min(6,len(self.split_docs)))
+        lexical=sorted(self.split_docs,key=lambda d:cobertura(query,d.page_content),reverse=True)
+        candidatos=[]
+        for d in lexical[:2]+sem:
+            if d not in candidatos: candidatos.append(d)
+        return candidatos[:4]
     def preguntar(self,query, progreso=None):
         if not entrada_valida(query): return {"respuesta":RECHAZO,"fuentes":[],"aceptada":False}
         if progreso: progreso("Recuperando fragmentos relevantes...")
