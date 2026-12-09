@@ -79,11 +79,12 @@ def panel(im,cnn,invert=None):
     key="cnn" if cnn else "mlp"
     st.subheader("CNN · convolucional" if cnn else "MLP · densa")
     m=load_trained_cnn_model() if cnn else load_trained_model()
-    st.markdown(f"**Parámetros:** {m.count_params():,}")
-    metric="cnn_training_metrics.json" if cnn else "training_metrics.json"
-    info=json.loads((ROOT/"assets/mnist/models"/metric).read_text())
-    st.markdown(f"**Exactitud reportada:** {info['test_accuracy']:.2%}")
-    arquitectura(m)
+    with st.expander("Arquitectura y parámetros"):
+        st.markdown(f"**Parámetros:** {m.count_params():,}")
+        metric="cnn_training_metrics.json" if cnn else "training_metrics.json"
+        info=json.loads((ROOT/"assets/mnist/models"/metric).read_text())
+        st.markdown(f"**Exactitud reportada:** {info['test_accuracy']:.2%}")
+        st.dataframe([{"Capa":l.name,"Tipo":type(l).__name__,"Parámetros":l.count_params()} for l in m.layers],hide_index=True)
     if im is None:
         st.info("Dibuja o carga un número para observar las activaciones reales.")
         return
