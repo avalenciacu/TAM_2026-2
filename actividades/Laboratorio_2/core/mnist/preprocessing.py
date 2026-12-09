@@ -79,7 +79,7 @@ def load_and_validate_image(image_source: Union[np.ndarray, Image.Image, str]) -
     return rgb
 
 
-def preprocess_full_image(image_source: Union[np.ndarray, Image.Image, str]) -> PreprocessedImage:
+def preprocess_full_image(image_source: Union[np.ndarray, Image.Image, str], invert: bool | None = None) -> PreprocessedImage:
     """
     Convierte la imagen a escala de grises, detecta polaridad (fondo claro vs oscuro),
     suaviza ruido y obtiene tanto la imagen de intensidades sobre fondo negro como
@@ -113,7 +113,7 @@ def preprocess_full_image(image_source: Union[np.ndarray, Image.Image, str]) -> 
 
     # En MNIST el fondo es negro (0) y el dígito es blanco (255).
     # Si el fondo estimado es claro (> 115) o la mediana global es alta, invertimos.
-    inverted_polarity = (bg_estimate > 115.0) or (global_median > 127.0)
+    inverted_polarity = ((bg_estimate > 115.0) or (global_median > 127.0)) if invert is None else invert
     if inverted_polarity:
         fg_gray = 255 - blurred
     else:
