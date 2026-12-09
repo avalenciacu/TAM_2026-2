@@ -11,3 +11,5 @@ langchain-text-splitters>=0.3,<2
 langchain-chroma>=0.2,<2
 pypdf>=5,<8
 requests>=2.32,<3
+opencv-python-headless>=4.10,<5
+scikit-learn>=1.5,<2
