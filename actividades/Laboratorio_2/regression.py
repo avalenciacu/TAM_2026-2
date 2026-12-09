@@ -19,7 +19,7 @@ def laboratorio(cos):
     cols=st.columns(2 if cos else 1)
     lr=cols[0].selectbox("Tasa de aprendizaje",[0.0001,0.001,0.01,0.1],index=1,key=key+"lr",format_func=lambda v:f"{v:g}")
     units=cols[1].selectbox("Neuronas por capa oculta",[4,16,32,64],index=3,key=key+"units") if cos else 1
-    total=200 if cos else 100
+    total=100
     st.caption(f"Adam · MSE · lote de 32 · hasta {total} épocas. La tasa de aprendizaje regula la magnitud de las actualizaciones.")
     config=(lr,units)
     statekey=key+"history"
