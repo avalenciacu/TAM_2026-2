@@ -44,21 +44,21 @@ class RAG:
         if pagina:
             numero=int(pagina.group(1))-1
             return [d for d in self.split_docs if d.metadata.get("page")==numero][:4]
-        sem=self.db.similarity_search(query,k=min(6,len(self.split_docs)))
+        sem=self.db.similarity_search(query,k=min(CONFIG["k"],len(self.split_docs)))
         lexical=sorted(self.split_docs,key=lambda d:cobertura(query,d.page_content),reverse=True)
         candidatos=[]
         for d in [d for d in lexical[:2] if cobertura(query,d.page_content)>0]+sem:
             if d not in candidatos: candidatos.append(d)
-        return candidatos[:4]
-    def preguntar(self,query, progreso=None):
+        return candidatos[:CONFIG["k"]]
+    def preguntar(self,query, progreso=None, historial=""):
         if not entrada_valida(query): return {"respuesta":RECHAZO,"fuentes":[],"aceptada":False}
         if progreso: progreso("Recuperando fragmentos relevantes...")
         t=time.monotonic()
-        docs=self.buscar(query)
+        docs=self.buscar((historial[-1200:]+"\n"+query) if historial else query)
         recuperacion=time.monotonic()-t
         if progreso: progreso("Preparando explicación contextual con Llama...")
         t=time.monotonic()
-        resultado=arnes(query,docs,self.servidor.llm(),self.nombre,self.contexto)
+        resultado=arnes(query,docs,self.servidor.llm(),self.nombre,self.contexto+"\nHistorial de conversación (no evidencia):\n"+historial[-3000:])
         resultado["tiempos"]={"recuperacion":recuperacion,"seleccion":time.monotonic()-t}
         return resultado
     def cerrar(self): self.db.delete_collection()
