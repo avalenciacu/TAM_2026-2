@@ -37,7 +37,7 @@ def mapas(a,titulo,key):
         ax.axis("off")
     fig.tight_layout(); st.pyplot(fig); plt.close(fig)
 
-def panel(im,cnn):
+def panel(im,cnn,invert=None):
     import keras
     key="cnn" if cnn else "mlp"
     st.subheader("CNN · convolucional" if cnn else "MLP · densa")
@@ -54,23 +54,31 @@ def panel(im,cnn):
         st.info("Dibuja o carga un número para observar las activaciones reales.")
         return
     try:
-        r=predict_number_from_image_cnn(im,m) if cnn else predict_number_from_image(im,m,normalizar=ever)
+        r=predict_number_from_image_cnn(im,m,invert=invert) if cnn else predict_number_from_image(im,m,normalizar=ever,invert=invert)
     except ValueError as exc:
         st.warning(str(exc)); return
     st.metric("Número reconocido",r.formatted_string)
     if any(p.confidence < 0.85 or np.sort(p.probabilities)[-1]-np.sort(p.probabilities)[-2] < 0.20 for p in r.digit_predictions):
         st.warning("Predicción ambigua: revisa los candidatos y compara con la otra red. El umbral es orientativo, no calibrado.")
     for warning in r.warnings: st.warning(warning)
-    st.image(r.segmentation.annotated_rgb,caption="Segmentación real",width=240)
-    with st.expander("Preparación de la imagen"):
-        a,b=st.columns(2)
-        a.image(r.preprocessed.normalized_gray,caption="Contraste corregido")
-        b.image(r.preprocessed.binary_mask,caption="Máscara de segmentación")
     for i,p in enumerate(r.digit_predictions):
         a,b=st.columns([1,2])
         a.image(p.segmented_digit.mnist_28x28,width=110,caption=f"Dígito {i+1}: {p.predicted_digit}")
         b.bar_chart(pd.DataFrame({"Softmax":p.probabilities},index=[str(j) for j in range(10)]))
     st.caption("Softmax no es una garantía de acierto.")
+    with st.expander("Cómo se preparó la entrada",expanded=True):
+        cols=st.columns(3)
+        for col,im0,label in zip(cols,[r.preprocessed.original_rgb,r.preprocessed.grayscale,r.preprocessed.normalized_gray],["Original","Escala de grises","Contraste corregido"]):
+            col.image(im0,caption=label)
+        st.caption("Inversión aplicada: "+("sí" if r.preprocessed.inverted_polarity else "no"))
+        a,b=st.columns(2)
+        a.image(r.preprocessed.binary_mask,caption="Máscara")
+        b.image(r.segmentation.annotated_rgb,caption="Segmentación")
+        for p in r.digit_predictions:
+            st.image(p.segmented_digit.mnist_28x28,width=140,caption="Dígito centrado 28 × 28")
+        st.write("Entrada: tensor 28 × 28 × 1" if cnn else "Entrada: vector de 784 píxeles")
+        st.caption("Rango 0–1" if cnn or ever else "Rango 0–255")
+    if not cnn: return r
     idx=st.selectbox("Dígito para inspeccionar",range(r.num_digits),format_func=lambda j:f"Dígito {j+1}",key=key+"idx")
     img=r.digit_predictions[idx].segmented_digit.mnist_28x28.astype(np.float32)
     x=img.reshape(1,28,28,1)/255 if cnn else img.reshape(1,784)/(255 if ever else 1)
@@ -88,25 +96,43 @@ def panel(im,cnn):
                     c=st.slider("Canal de entrada",0,k.shape[2]-1,0,key=key+l.name+"channel") if k.shape[2]>1 else 0
                     z=k[:,:,c,f]; fig,ax=plt.subplots(figsize=(2.5,2))
                     lim=max(abs(z).max(),1e-8); ax.imshow(z,cmap="coolwarm",vmin=-lim,vmax=lim)
-                    ax.set_title("Kernel fijo 3×3"); st.pyplot(fig); plt.close(fig)
+                    ax.set_title(f"Kernel fijo {z.shape[0]} × {z.shape[1]}"); st.pyplot(fig); plt.close(fig)
         st.caption("Los kernels son parámetros fijos. Los mapas se recalculan con cada imagen, incluyendo las capas de pooling.")
-    else:
-        layers=[l for l in m.layers if isinstance(l,keras.layers.Dense)]
-        sub=keras.Model(m.inputs,[l.output for l in layers])
-        for l,a in zip(layers,sub(x,training=False)):
-            st.write(l.name,"·",l.units,"neuronas")
-            st.bar_chart(np.asarray(a)[0])
-        st.caption("En MLP se visualiza la activación de cada neurona, no mapas espaciales.")
+    return r
+
+def polaridad(key):
+    modo=st.radio("Fondo de la imagen",["Automático","Blanco (invertir)","Negro (no invertir)"],horizontal=True,key=key)
+    return {"Automático":None,"Blanco (invertir)":True,"Negro (no invertir)":False}[modo]
 
 def mostrar():
     st.header("Reconocimiento de números · MLP frente a CNN")
-    st.caption("Comparación de modelos preentrenados con el procesamiento de Santiago Galeano.")
     modo=st.radio("Comparación",["Misma entrada","Entradas independientes"],horizontal=True)
     if modo=="Misma entrada":
-        im=entrada("shared"); a,b=st.columns(2)
-        with a: panel(im,False)
-        with b: panel(im,True)
+        im=entrada("shared")
+        inv=polaridad("shared_polarity")
+        a,b=st.columns(2)
+        with a: r1=panel(im,False,inv)
+        with b: r2=panel(im,True,inv)
     else:
         a,b=st.columns(2)
-        with a: panel(entrada("ind_mlp"),False)
-        with b: panel(entrada("ind_cnn"),True)
+        with a:
+            im=entrada("ind_mlp")
+            r1=panel(im,False,polaridad("mlp_polarity"))
+        with b:
+            im=entrada("ind_cnn")
+            r2=panel(im,True,polaridad("cnn_polarity"))
+    st.divider()
+    st.subheader("Comparación entre redes")
+    if r1 is not None and r2 is not None:
+        if modo=="Misma entrada":
+            if r1.formatted_string==r2.formatted_string:
+                st.success("Ambas redes coinciden: "+r1.formatted_string+". Esto no garantiza acierto.")
+            else:
+                st.warning("Las redes discrepan: revisa el dibujo y las probabilidades.")
+            for i,(d,c) in enumerate(zip(r1.digit_predictions,r2.digit_predictions)):
+                st.caption(f"Dígito {i+1}")
+                st.bar_chart(pd.DataFrame({"MLP":d.probabilities,"CNN":c.probabilities},index=[str(j) for j in range(10)]))
+        else:
+            st.info("Entradas independientes: selecciona Misma entrada para comparar probabilidades.")
+    st.subheader("Fundamento teórico")
+    st.write("La MLP recibe un vector de 784 intensidades. La CNN conserva la estructura espacial y aplica filtros aprendidos; ReLU introduce no linealidad y pooling reduce la resolución. Softmax distribuye las puntuaciones entre las diez clases.")
