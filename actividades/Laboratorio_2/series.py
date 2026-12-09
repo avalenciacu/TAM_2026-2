@@ -51,9 +51,8 @@ def mostrar():
         st.latex(r"y(t)=20+0.000025t+0.6\sin(2\pi t/2400)+0.15\sin(2\pi t/450)+0.025\varepsilon_t")
         st.caption("40.000 muestras: tendencia, dos ciclos y ruido normal. Partición cronológica 70/15/15.")
     names=["DNN","RNN","LSTM","GRU"]
-    with st.form("series_ventana"):
-        start=st.slider("Inicio de ventana en prueba",t0,len(serie)-w-p*cfg["n_pasos"],t0,step=50)
-        st.form_submit_button("Aplicar ventana")
+    start=t0
+    st.caption(f"Inicio fijo de ventana: {start:,} (primer índice del conjunto de prueba).".replace(",", "."))
     pasos=st.slider("Pasos autorregresivos (bloques de 200 muestras)",1,cfg["n_pasos"],5)
     a,b,c=st.columns(3)
     a.metric("Ventana de entrada",w)
