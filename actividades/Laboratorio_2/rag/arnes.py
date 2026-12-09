@@ -14,34 +14,33 @@ def terminos(s):
 def cobertura(q,texto):
     t=terminos(q)
     return len(t & terminos(texto))/max(1,len(t))
-def arnes(query, fragmentos, llm, nombre):
-    if not entrada_valida(query) or not fragmentos: return {"respuesta":RECHAZO,"fuentes":[],"aceptada":False}
-    datos=[{"id":i,"texto":d.page_content} for i,d in enumerate(fragmentos)]
+def arnes(query, fragmentos, llm, nombre, contexto=""):
+    if not entrada_valida(query) or not fragmentos:
+        return {"respuesta":RECHAZO,"fuentes":[],"aceptada":False}
+    datos=[{"id":i,"pagina":d.metadata["page"]+1,"texto":d.page_content} for i,d in enumerate(fragmentos)]
     try:
-        salida=llm.invoke([("system",SKILL),("human",json.dumps({"pregunta":query,"fragmentos":datos},ensure_ascii=False))]).content
+        salida=llm.invoke([("system",SKILL),("human",json.dumps({"pregunta":query,"contexto_general":contexto,"fragmentos":datos},ensure_ascii=False))]).content
         obj=json.loads(salida)
+        modo=obj.get("modo")
+        if modo not in ("documental","complemento","mixto"):
+            raise ValueError()
+        documental=obj.get("documental","")
+        complemento=obj.get("complemento","")
+        if not isinstance(documental,str) or not isinstance(complemento,str): raise ValueError()
         ids=obj.get("ids",[])
-        respuesta=obj.get("respuesta","")
-        if isinstance(ids,list) and 1<=len(ids)<=3 and all(type(i) is int and 0<=i<len(fragmentos) for i in ids) and isinstance(respuesta,str) and respuesta.strip():
-            # No se aceptan citas inventadas: cada cita se comprueba contra su fragmento.
-            citas=obj.get("citas",[])
-            if isinstance(citas,list) and len(citas)>0 and all(isinstance(c,dict) and type(c.get("id")) is int and c["id"] in ids and isinstance(c.get("texto"),str) and len(normalizar(c["texto"]))>=12 and normalizar(c["texto"]) in normalizar(fragmentos[c["id"]].page_content) for c in citas):
-                fuentes=[{"archivo":nombre,"pagina":fragmentos[c["id"]].metadata["page"]+1,"texto":normalizar(c["texto"])} for c in citas]
-                if cobertura(query," ".join(f["texto"] for f in fuentes))>=0.5:
-                    return {"respuesta":respuesta.strip(),"fuentes":fuentes,"aceptada":True,"modo":"Síntesis con citas verificadas"}
+        if not isinstance(ids,list) or any(type(i) is not int or not 0<=i<len(fragmentos) for i in ids): raise ValueError()
+        # Las referencias las construye Python; el modelo no inventa páginas.
+        fuentes=[{"archivo":nombre,"pagina":fragmentos[i].metadata["page"]+1,"texto":normalizar(fragmentos[i].page_content)} for i in dict.fromkeys(ids)]
+        # Las preguntas sobre una página, autor o contenido específico no se completan con conocimientos generales.
+        estricta=bool(re.search(r"\bp[aá]gina\b|seg[uú]n (?:el|la) (?:pdf|documento|autor)|qu[eé] dice|qu[eé] afirma|cita textual|\bautor\b|\bmatr[ií]cula\b",query.casefold()))
+        if estricta and modo!="documental": raise ValueError()
+        partes=[]
+        if modo in ("documental","mixto"):
+            if not fuentes or not documental.strip(): raise ValueError()
+            partes.append("Según los fragmentos del documento:\n"+documental.strip())
+        if modo in ("complemento","mixto"):
+            if not complemento.strip(): raise ValueError()
+            partes.append("Explicación complementaria (conocimiento general del modelo, no verificado en el PDF):\n"+complemento.strip())
+        return {"respuesta":"\n\n".join(partes),"fuentes":fuentes,"aceptada":True,"modo":{"documental":"Respuesta documental","mixto":"Documento + conocimiento general","complemento":"Complemento temático"}[modo]}
     except (ValueError,KeyError,TypeError,AttributeError):
-        pass
-    # Respaldo extractivo para definiciones sencillas: nunca inventa texto.
-    t=terminos(query)
-    definicion=bool(re.match(r"^\W*(?:qu[eé]\s+(?:es|son)|define|definici[oó]n\s+de|explica\s+(?:qu[eé]\s+es))\b",query.casefold()))
-    if definicion and t:
-        candidatos=[]
-        for d in fragmentos:
-            for linea in re.split(r"\n+|(?<=[.!?])\s+",d.page_content):
-                linea=normalizar(linea)
-                if len(linea)>=40 and cobertura(query,linea)==1:
-                    candidatos.append((len(t & terminos(linea)),linea,d))
-        if candidatos:
-            _,texto,d=max(candidatos,key=lambda x:(x[0],min(len(x[1]),250)))
-            return {"respuesta":texto,"fuentes":[{"archivo":nombre,"pagina":d.metadata["page"]+1,"texto":texto}],"aceptada":True,"modo":"Extracto documental por coincidencia léxica"}
-    return {"respuesta":RECHAZO,"fuentes":[],"aceptada":False}
+        return {"respuesta":"No encuentro suficiente relación con el tema del documento o evidencia para esa consulta.","fuentes":[],"aceptada":False}

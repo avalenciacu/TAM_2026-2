@@ -16,6 +16,9 @@ class RAG:
         docs=[d for d in docs if d.page_content.strip()]
         if not docs: raise ValueError("El PDF no contiene texto extraíble")
         self.docs=docs
+        # Muestra representativa para identificar el dominio temático, no instrucciones.
+        indices=sorted(set([0,len(docs)//4,len(docs)//2,3*len(docs)//4,len(docs)-1]))
+        self.contexto="\n".join(docs[i].page_content[:350] for i in indices)
         self.split_docs=RecursiveCharacterTextSplitter(chunk_size=CONFIG["chunk_size"],chunk_overlap=CONFIG["chunk_overlap"]).split_documents(docs)
         total=len(self.split_docs)
         if progreso: progreso(0,total)
@@ -37,10 +40,14 @@ class RAG:
             raise
     def buscar(self,query):
         # Recuperación híbrida: significado y coincidencia de términos técnicos.
+        pagina=__import__("re").search(r"p[aá]gina\s+(\d+)",query.casefold())
+        if pagina:
+            numero=int(pagina.group(1))-1
+            return [d for d in self.split_docs if d.metadata.get("page")==numero][:4]
         sem=self.db.similarity_search(query,k=min(6,len(self.split_docs)))
         lexical=sorted(self.split_docs,key=lambda d:cobertura(query,d.page_content),reverse=True)
         candidatos=[]
-        for d in lexical[:2]+sem:
+        for d in [d for d in lexical[:2] if cobertura(query,d.page_content)>0]+sem:
             if d not in candidatos: candidatos.append(d)
         return candidatos[:4]
     def preguntar(self,query, progreso=None):
@@ -49,9 +56,9 @@ class RAG:
         t=time.monotonic()
         docs=self.buscar(query)
         recuperacion=time.monotonic()-t
-        if progreso: progreso("Seleccionando evidencia con Llama...")
+        if progreso: progreso("Preparando explicación contextual con Llama...")
         t=time.monotonic()
-        resultado=arnes(query,docs,self.servidor.llm(),self.nombre)
+        resultado=arnes(query,docs,self.servidor.llm(),self.nombre,self.contexto)
         resultado["tiempos"]={"recuperacion":recuperacion,"seleccion":time.monotonic()-t}
         return resultado
     def cerrar(self): self.db.delete_collection()
