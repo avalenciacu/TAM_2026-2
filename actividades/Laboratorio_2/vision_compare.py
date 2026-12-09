@@ -16,50 +16,51 @@ def entrada(key):
     modo=st.radio("Entrada",["Dibujar","Subir imagen"],horizontal=True,key=key+"modo")
     if modo=="Dibujar":
         data=canvas(key=key+"draw",default=None)
-        return Image.open(io.BytesIO(base64.b64decode(data.split(",",1)[1],validate=True))).convert("RGB") if data else None
+        return (Image.open(io.BytesIO(base64.b64decode(data.split(",",1)[1],validate=True))).convert("RGB") if data else None), False
+    invert=polaridad(key+"polarity")
     f=st.file_uploader("Imagen de uno o dos dígitos",type=["png","jpg","jpeg"],key=key+"file")
     if f:
         if f.size>5*1024*1024: raise ValueError("Máximo 5 MB")
-        im=Image.open(f); im.thumbnail((1000,1000)); return im.copy()
-    return None
+        im=Image.open(f); im.thumbnail((1000,1000)); return im.copy(), invert
+    return None, invert
 
 def mapas(a,titulo,key):
     st.write(titulo, "·", str(a.shape))
     total=a.shape[-1]
-    start=st.selectbox("Grupo de canales",list(range(0,total,16)),format_func=lambda n:f"{n+1}–{min(n+16,total)}",key=key)
-    fig,axes=plt.subplots(4,4,figsize=(6,5))
+    ncols=8
+    nrows=(total+ncols-1)//ncols
+    fig,axes=plt.subplots(nrows,ncols,figsize=(8,nrows*1.05),squeeze=False)
     lo=float(a.min()); hi=max(float(a.max()),lo+1e-8)
-    for i,ax in enumerate(axes.flat):
-        j=start+i
+    for j,ax in enumerate(axes.flat):
         if j<total:
             ax.imshow(a[:,:,j],cmap="viridis",vmin=lo,vmax=hi,interpolation="nearest")
             ax.set_title(str(j+1),fontsize=8)
         ax.axis("off")
     fig.tight_layout(); st.pyplot(fig); plt.close(fig)
 
+
 def panel(im,cnn,invert=None):
     import keras
     key="cnn" if cnn else "mlp"
     st.subheader("CNN · convolucional" if cnn else "MLP · densa")
-    ever = False if cnn else st.selectbox("Modelo denso", ["Ever · entrada normalizada", "Santiago · arquitectura original"], key="mlp_model").startswith("Ever")
-    m=cargar_modelo("colaboradores/ever_mlp.keras") if ever else (load_trained_cnn_model() if cnn else load_trained_model())
-    metric="cnn_training_metrics.json" if cnn else "training_metrics.json"
-    info=json.loads((ROOT/"assets/mnist/models"/metric).read_text())
-    st.markdown("**Exactitud MNIST:** "+("Sin evaluación disponible" if ever else f"{info['test_accuracy']:.2%}"))
+    m=load_trained_cnn_model() if cnn else load_trained_model()
+    st.caption("Modelo de Santiago Galeano")
     st.markdown(f"**Parámetros:** {m.count_params():,}")
-    st.caption("Modelo de Ever Hernández, entrada 0–1; sin nueva evaluación." if ever else "Pesos y métricas de Santiago Galeano; no son una evaluación nueva.")
+    with st.expander("Datos del modelo"):
+        metric="cnn_training_metrics.json" if cnn else "training_metrics.json"
+        info=json.loads((ROOT/"assets/mnist/models"/metric).read_text())
+        st.write(f"Exactitud MNIST reportada: {info['test_accuracy']:.2%}")
+        st.caption("Proporción de aciertos en el conjunto de prueba original; no mide los dibujos actuales.")
     arquitectura(m)
     if im is None:
         st.info("Dibuja o carga un número para observar las activaciones reales.")
         return
     try:
-        r=predict_number_from_image_cnn(im,m,invert=invert) if cnn else predict_number_from_image(im,m,normalizar=ever,invert=invert)
+        r=predict_number_from_image_cnn(im,m,invert=invert) if cnn else predict_number_from_image(im,m,normalizar=False,invert=invert)
     except ValueError as exc:
         st.warning(str(exc)); return
     st.metric("Número reconocido",r.formatted_string)
-    if any(p.confidence < 0.85 or np.sort(p.probabilities)[-1]-np.sort(p.probabilities)[-2] < 0.20 for p in r.digit_predictions):
-        st.warning("Predicción ambigua: revisa los candidatos y compara con la otra red. El umbral es orientativo, no calibrado.")
-    for warning in r.warnings: st.warning(warning)
+    for warning in r.segmentation.warnings: st.caption(warning)
     for i,p in enumerate(r.digit_predictions):
         a,b=st.columns([1,2])
         a.image(p.segmented_digit.mnist_28x28,width=110,caption=f"Dígito {i+1}: {p.predicted_digit}")
@@ -76,11 +77,11 @@ def panel(im,cnn,invert=None):
         for p in r.digit_predictions:
             st.image(p.segmented_digit.mnist_28x28,width=140,caption="Dígito centrado 28 × 28")
         st.write("Entrada: tensor 28 × 28 × 1" if cnn else "Entrada: vector de 784 píxeles")
-        st.caption("Rango 0–1" if cnn or ever else "Rango 0–255")
+        st.caption("Rango 0–1" if cnn else "Rango 0–255")
     if not cnn: return r
     idx=0 if r.num_digits==1 else st.selectbox("Dígito para inspeccionar",range(r.num_digits),format_func=lambda j:f"Dígito {j+1}",key=key+"idx")
     img=r.digit_predictions[idx].segmented_digit.mnist_28x28.astype(np.float32)
-    x=img.reshape(1,28,28,1)/255 if cnn else img.reshape(1,784)/(255 if ever else 1)
+    x=img.reshape(1,28,28,1)/255
     st.write("**Propagación real de la entrada seleccionada**")
     if cnn:
         layers=[l for l in m.layers if isinstance(l,(keras.layers.Conv2D,keras.layers.MaxPooling2D))]
@@ -89,14 +90,7 @@ def panel(im,cnn,invert=None):
         for l,a in zip(layers,activaciones):
             with st.expander(f"{l.name} · {tuple(a.shape[1:])}",expanded=True):
                 mapas(np.asarray(a)[0],"Mapas de activación",key+l.name)
-                if isinstance(l,keras.layers.Conv2D):
-                    k=l.get_weights()[0]
-                    f=st.slider("Filtro aprendido",0,k.shape[-1]-1,0,key=key+l.name+"filter")
-                    c=st.slider("Canal de entrada",0,k.shape[2]-1,0,key=key+l.name+"channel") if k.shape[2]>1 else 0
-                    z=k[:,:,c,f]; fig,ax=plt.subplots(figsize=(2.5,2))
-                    lim=max(abs(z).max(),1e-8); ax.imshow(z,cmap="coolwarm",vmin=-lim,vmax=lim)
-                    ax.set_title(f"Kernel fijo {z.shape[0]} × {z.shape[1]}"); st.pyplot(fig); plt.close(fig)
-        st.caption("Los kernels son parámetros fijos. Los mapas se recalculan con cada imagen, incluyendo las capas de pooling.")
+        st.caption("Cada mapa muestra la respuesta de un canal a la imagen actual. Los filtros aprendidos permanecen fijos; pooling reduce la resolución espacial.")
     return r
 
 def polaridad(key):
@@ -120,27 +114,26 @@ def mostrar():
     st.header("Reconocimiento de números · MLP frente a CNN")
     modo=st.radio("Comparación",["Misma entrada","Entradas independientes"],horizontal=True)
     if modo=="Misma entrada":
-        im=entrada("shared")
-        inv=polaridad("shared_polarity")
+        im,inv=entrada("shared")
         a,b=st.columns(2)
         with a: r1=panel(im,False,inv)
         with b: r2=panel(im,True,inv)
     else:
         a,b=st.columns(2)
         with a:
-            im=entrada("ind_mlp")
-            r1=panel(im,False,polaridad("mlp_polarity"))
+            im,inv=entrada("ind_mlp")
+            r1=panel(im,False,inv)
         with b:
-            im=entrada("ind_cnn")
-            r2=panel(im,True,polaridad("cnn_polarity"))
+            im,inv=entrada("ind_cnn")
+            r2=panel(im,True,inv)
     st.divider()
     st.subheader("Comparación entre redes")
     if r1 is not None and r2 is not None:
         if modo=="Misma entrada":
             if r1.formatted_string==r2.formatted_string:
-                st.success("Ambas redes coinciden: "+r1.formatted_string+". Esto no garantiza acierto.")
+                st.write("Ambas redes predicen: **"+r1.formatted_string+"**.")
             else:
-                st.warning("Las redes discrepan: revisa el dibujo y las probabilidades.")
+                st.write(f"Resultados: MLP **{r1.formatted_string}** · CNN **{r2.formatted_string}**.")
             for i,(d,c) in enumerate(zip(r1.digit_predictions,r2.digit_predictions)):
                 st.caption(f"Dígito {i+1}")
                 a,b=st.columns(2)
