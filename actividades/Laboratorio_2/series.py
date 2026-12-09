@@ -50,11 +50,11 @@ def mostrar():
     with st.expander("¿Cómo se genera la señal?"):
         st.latex(r"y(t)=20+0.000025t+0.6\sin(2\pi t/2400)+0.15\sin(2\pi t/450)+0.025\varepsilon_t")
         st.caption("40.000 muestras: tendencia, dos ciclos y ruido normal. Partición cronológica 70/15/15.")
-    names=st.multiselect("Arquitecturas",["DNN","RNN","LSTM","GRU"],default=["DNN","RNN","LSTM","GRU"])
+    names=["DNN","RNN","LSTM","GRU"]
     with st.form("series_ventana"):
         start=st.slider("Inicio de ventana en prueba",t0,len(serie)-w-p*cfg["n_pasos"],t0,step=50)
         st.form_submit_button("Aplicar ventana")
-    pasos=st.slider("Pasos autorregresivos (bloques de 200 muestras)",1,cfg["n_pasos"],cfg["n_pasos"])
+    pasos=st.slider("Pasos autorregresivos (bloques de 200 muestras)",1,cfg["n_pasos"],5)
     a,b,c=st.columns(3)
     a.metric("Ventana de entrada",w)
     b.metric("Predicción directa",p)
@@ -66,9 +66,6 @@ def mostrar():
             reales=max(0,w-i*p)
             tabla.append({"Paso":i+1,"Entrada real":reales,"Entrada predicha":w-reales,"Futuro acumulado":(i+1)*p})
         st.dataframe(pd.DataFrame(tabla),hide_index=True)
-    if not names:
-        st.info("Selecciona al menos una arquitectura.")
-        return
     inicial=serie[start:start+w]
     real=serie[start+w:start+w+p*pasos]
     directo={"Entrada":np.r_[inicial,np.full(p,np.nan)],"Real":np.r_[np.full(w,np.nan),real[:p]]}
