@@ -41,13 +41,12 @@ def panel(im,cnn,invert=None):
     import keras
     key="cnn" if cnn else "mlp"
     st.subheader("CNN · convolucional" if cnn else "MLP · densa")
-    ever = False if cnn else st.selectbox("Modelo denso", ["Santiago · arquitectura original", "Ever · entrada normalizada"], key="mlp_model").startswith("Ever")
+    ever = False if cnn else st.selectbox("Modelo denso", ["Ever · entrada normalizada", "Santiago · arquitectura original"], key="mlp_model").startswith("Ever")
     m=cargar_modelo("colaboradores/ever_mlp.keras") if ever else (load_trained_cnn_model() if cnn else load_trained_model())
     metric="cnn_training_metrics.json" if cnn else "training_metrics.json"
     info=json.loads((ROOT/"assets/mnist/models"/metric).read_text())
-    a,b=st.columns(2)
-    a.metric("Exactitud MNIST reportada", "Consultar evaluación" if ever else f"{info['test_accuracy']:.2%}")
-    b.metric("Parámetros",f"{m.count_params():,}")
+    st.markdown("**Exactitud MNIST:** "+("Sin evaluación disponible" if ever else f"{info['test_accuracy']:.2%}"))
+    st.markdown(f"**Parámetros:** {m.count_params():,}")
     st.caption("Modelo de Ever Hernández, entrada 0–1; sin nueva evaluación." if ever else "Pesos y métricas de Santiago Galeano; no son una evaluación nueva.")
     arquitectura(m)
     if im is None:
@@ -79,7 +78,7 @@ def panel(im,cnn,invert=None):
         st.write("Entrada: tensor 28 × 28 × 1" if cnn else "Entrada: vector de 784 píxeles")
         st.caption("Rango 0–1" if cnn or ever else "Rango 0–255")
     if not cnn: return r
-    idx=st.selectbox("Dígito para inspeccionar",range(r.num_digits),format_func=lambda j:f"Dígito {j+1}",key=key+"idx")
+    idx=0 if r.num_digits==1 else st.selectbox("Dígito para inspeccionar",range(r.num_digits),format_func=lambda j:f"Dígito {j+1}",key=key+"idx")
     img=r.digit_predictions[idx].segmented_digit.mnist_28x28.astype(np.float32)
     x=img.reshape(1,28,28,1)/255 if cnn else img.reshape(1,784)/(255 if ever else 1)
     st.write("**Propagación real de la entrada seleccionada**")
@@ -103,6 +102,19 @@ def panel(im,cnn,invert=None):
 def polaridad(key):
     modo=st.radio("Fondo de la imagen",["Automático","Blanco (invertir)","Negro (no invertir)"],horizontal=True,key=key)
     return {"Automático":None,"Blanco (invertir)":True,"Negro (no invertir)":False}[modo]
+
+def grafica_probabilidades(p, nombre, color):
+    fig,ax=plt.subplots(figsize=(5.5,3.2))
+    valores=np.asarray(p.probabilities)
+    ax.bar(range(10),valores,color=color)
+    ax.set(xticks=range(10),ylim=(0,1),xlabel="Dígito",ylabel="Probabilidad",title=nombre)
+    ax.grid(axis="y",alpha=.2)
+    fig.tight_layout()
+    st.pyplot(fig)
+    plt.close(fig)
+    orden=np.argsort(valores)[::-1]
+    st.write(f"Más probable: **{orden[0]}** ({valores[orden[0]]:.1%})")
+    st.caption(f"Segundo candidato: {orden[1]} ({valores[orden[1]]:.1%}) · Menos probable: {orden[-1]} ({valores[orden[-1]]:.1%})")
 
 def mostrar():
     st.header("Reconocimiento de números · MLP frente a CNN")
@@ -131,7 +143,14 @@ def mostrar():
                 st.warning("Las redes discrepan: revisa el dibujo y las probabilidades.")
             for i,(d,c) in enumerate(zip(r1.digit_predictions,r2.digit_predictions)):
                 st.caption(f"Dígito {i+1}")
-                st.bar_chart(pd.DataFrame({"MLP":d.probabilities,"CNN":c.probabilities},index=[str(j) for j in range(10)]))
+                a,b=st.columns(2)
+                with a: grafica_probabilidades(d,"MLP","#2563eb")
+                with b: grafica_probabilidades(c,"CNN","#0d9488")
+                if abs(d.confidence-c.confidence)<0.0001:
+                    st.write("Ambas redes presentan prácticamente la misma confianza máxima.")
+                else:
+                    st.write("Mayor confianza máxima: **"+("MLP" if d.confidence>c.confidence else "CNN")+"**.")
+                st.caption("La confianza Softmax no determina cuál modelo acertó ni sustituye una evaluación con etiquetas reales.")
         else:
             st.info("Entradas independientes: selecciona Misma entrada para comparar probabilidades.")
     st.subheader("Fundamento teórico")
