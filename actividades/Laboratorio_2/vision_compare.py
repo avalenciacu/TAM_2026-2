@@ -41,12 +41,12 @@ def mapas(a,titulo,key):
 
 def activaciones_mlp(m, digit):
     import keras
-    x=digit.mnist_vector.astype(np.float32).reshape(1,784)/255.0
+    x=digit.mnist_vector.astype(np.float32).reshape(1,784)
     st.write("**Propagación real de la red densa**")
-    st.caption("Entrada: 784 intensidades en orden de filas, con el rango normalizado 0–1.")
+    st.caption("Entrada: 784 intensidades en orden de filas, con el rango original 0–255.")
     fig,ax=plt.subplots(figsize=(7,2))
     ax.plot(np.arange(784),x[0],lw=.8,color="#2563eb")
-    ax.set(xlabel="Índice del píxel",ylabel="Intensidad",ylim=(0,1))
+    ax.set(xlabel="Índice del píxel",ylabel="Intensidad",ylim=(0,255))
     fig.tight_layout(); st.pyplot(fig); plt.close(fig)
     layers=[l for l in m.layers if isinstance(l,keras.layers.Dense)]
     if not layers:
@@ -78,7 +78,7 @@ def panel(im,cnn,invert=None):
     import keras
     key="cnn" if cnn else "mlp"
     st.subheader("CNN · convolucional" if cnn else "MLP · densa")
-    m=load_trained_cnn_model() if cnn else cargar_modelo("colaboradores/ever_mlp.keras")
+    m=load_trained_cnn_model() if cnn else cargar_modelo("modelo_denso.keras")
     with st.expander("Arquitectura y parámetros"):
         st.markdown(f"**Parámetros:** {m.count_params():,}")
         if cnn:
@@ -91,7 +91,7 @@ def panel(im,cnn,invert=None):
         st.info("Dibuja o carga un número para observar las activaciones reales.")
         return
     try:
-        r=predict_number_from_image_cnn(im,m,invert=invert) if cnn else predict_number_from_image(im,m,normalizar=True,invert=invert)
+        r=predict_number_from_image_cnn(im,m,invert=invert) if cnn else predict_number_from_image(im,m,normalizar=False,invert=invert)
     except ValueError as exc:
         st.warning(str(exc)); return
     st.metric("Número reconocido",r.formatted_string)
@@ -112,7 +112,7 @@ def panel(im,cnn,invert=None):
         for p in r.digit_predictions:
             st.image(p.segmented_digit.mnist_28x28,width=140,caption="Dígito centrado 28 × 28")
         st.write("Entrada: tensor 28 × 28 × 1" if cnn else "Entrada: vector de 784 píxeles")
-        st.caption("Rango 0–1")
+        st.caption("Rango 0–1" if cnn else "Rango 0–255")
     idx=0 if r.num_digits==1 else st.selectbox("Dígito para inspeccionar",range(r.num_digits),format_func=lambda j:f"Dígito {j+1}",key=key+"idx")
     if not cnn:
         activaciones_mlp(m,r.digit_predictions[idx].segmented_digit)
