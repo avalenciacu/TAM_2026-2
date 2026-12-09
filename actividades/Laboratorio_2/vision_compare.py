@@ -6,7 +6,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from PIL import Image
 import matplotlib.pyplot as plt
-from common import ROOT, arquitectura
+from common import ROOT, arquitectura, cargar_modelo
 from core.mnist.model_manager import load_trained_model, load_trained_cnn_model
 from core.mnist.inference import predict_number_from_image, predict_number_from_image_cnn
 
@@ -41,22 +41,25 @@ def panel(im,cnn):
     import keras
     key="cnn" if cnn else "mlp"
     st.subheader("CNN · convolucional" if cnn else "MLP · densa")
-    m=load_trained_cnn_model() if cnn else load_trained_model()
+    ever = False if cnn else st.selectbox("Modelo denso", ["Santiago · arquitectura original", "Ever · entrada normalizada"], key="mlp_model").startswith("Ever")
+    m=cargar_modelo("colaboradores/ever_mlp.keras") if ever else (load_trained_cnn_model() if cnn else load_trained_model())
     metric="cnn_training_metrics.json" if cnn else "training_metrics.json"
     info=json.loads((ROOT/"assets/mnist/models"/metric).read_text())
     a,b=st.columns(2)
-    a.metric("Exactitud MNIST reportada",f"{info['test_accuracy']:.2%}")
+    a.metric("Exactitud MNIST reportada", "Consultar evaluación" if ever else f"{info['test_accuracy']:.2%}")
     b.metric("Parámetros",f"{m.count_params():,}")
-    st.caption("Pesos y métricas de Santiago Galeano; no son una evaluación nueva.")
+    st.caption("Modelo de Ever Hernández, entrada 0–1; sin nueva evaluación." if ever else "Pesos y métricas de Santiago Galeano; no son una evaluación nueva.")
     arquitectura(m)
     if im is None:
         st.info("Dibuja o carga un número para observar las activaciones reales.")
         return
     try:
-        r=predict_number_from_image_cnn(im,m) if cnn else predict_number_from_image(im,m)
+        r=predict_number_from_image_cnn(im,m) if cnn else predict_number_from_image(im,m,normalizar=ever)
     except ValueError as exc:
         st.warning(str(exc)); return
     st.metric("Número reconocido",r.formatted_string)
+    if any(p.confidence < 0.85 or np.sort(p.probabilities)[-1]-np.sort(p.probabilities)[-2] < 0.20 for p in r.digit_predictions):
+        st.warning("Predicción ambigua: revisa los candidatos y compara con la otra red. El umbral es orientativo, no calibrado.")
     for warning in r.warnings: st.warning(warning)
     st.image(r.segmentation.annotated_rgb,caption="Segmentación real",width=240)
     with st.expander("Preparación de la imagen"):
@@ -70,7 +73,7 @@ def panel(im,cnn):
     st.caption("Softmax no es una garantía de acierto.")
     idx=st.selectbox("Dígito para inspeccionar",range(r.num_digits),format_func=lambda j:f"Dígito {j+1}",key=key+"idx")
     img=r.digit_predictions[idx].segmented_digit.mnist_28x28.astype(np.float32)
-    x=img.reshape(1,28,28,1)/255 if cnn else img.reshape(1,784)
+    x=img.reshape(1,28,28,1)/255 if cnn else img.reshape(1,784)/(255 if ever else 1)
     st.write("**Propagación real de la entrada seleccionada**")
     if cnn:
         layers=[l for l in m.layers if isinstance(l,(keras.layers.Conv2D,keras.layers.MaxPooling2D))]

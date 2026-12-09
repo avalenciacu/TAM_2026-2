@@ -54,6 +54,7 @@ class NumberRecognitionResult:
 def predict_number_from_image(
     image_source: Union[np.ndarray, Image.Image, str],
     model: "tf.keras.Model | None" = None,
+    normalizar: bool = False,
 ) -> NumberRecognitionResult:
     """
     Ejecuta el pipeline completo de extremo a extremo sobre una imagen con el MLP
@@ -69,6 +70,8 @@ def predict_number_from_image(
     batch_vectors = np.vstack([d.mnist_vector for d in segmentation.digits])  # (N, 784)
 
     # Inferencia en lote para los dígitos segmentados (N = 1 o 2)
+    if normalizar:
+        batch_vectors = batch_vectors.astype(np.float32) / 255.0
     raw_probs = model.predict(batch_vectors, verbose=0)  # (N, 10)
 
     digit_predictions: List[DigitPrediction] = []
