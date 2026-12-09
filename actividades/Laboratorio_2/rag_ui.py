@@ -26,7 +26,7 @@ def mostrar():
             except Exception: pass
         s.pop("lab2_pdf",None)
         s.pop("lab2_chat",None)
-    origen=st.radio("Origen del servidor",["Ubuntu","Colab","Otro"],horizontal=True)
+    origen=st.radio("Origen del servidor",["Colab","Ubuntu","Otro"],horizontal=True)
     url=st.text_input("Dirección del servidor Ollama",placeholder="Pega la dirección de conexión")
     remoto=url.strip().rstrip("/") not in ("http://localhost:11434","http://127.0.0.1:11434")
     usuario=st.text_input("Usuario del túnel",value="tam") if remoto else ""
@@ -73,6 +73,7 @@ def mostrar():
             else: st.caption(f"Tipo de error: {type(e).__name__}")
             if st.button("Reintentar indexación"): st.rerun()
             return
+    st.caption(f"Fragmentos indexados: {len(s.lab2_rag.split_docs)} · Páginas con texto: {len(s.lab2_rag.docs)}")
     st.caption("El PDF define el tema. El agente puede complementar con conocimientos generales relacionados, identificados aparte. No consulta Internet. Las respuestas pueden contener errores.")
     for q,r in s.lab2_chat:
         with st.chat_message("user"): st.text(q)
@@ -88,7 +89,8 @@ def mostrar():
         try:
             with st.chat_message("user"): st.text(q)
             estado=st.empty()
-            r=s.lab2_rag.preguntar(q,progreso=lambda texto: estado.info(texto))
+            historial="\n".join("Pregunta: "+a+"\nRespuesta: "+b["respuesta"] for a,b in s.lab2_chat[-3:])
+            r=s.lab2_rag.preguntar(q,progreso=lambda texto: estado.info(texto),historial=historial)
             estado.empty()
             s.lab2_chat.append((q,r)); st.rerun()
         except Exception:
