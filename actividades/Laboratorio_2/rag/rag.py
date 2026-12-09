@@ -37,7 +37,15 @@ class RAG:
             raise
     def buscar(self,query):
         return self.db.similarity_search(query,k=min(CONFIG["k"],len(self.split_docs)))
-    def preguntar(self,query):
+    def preguntar(self,query, progreso=None):
         if not entrada_valida(query): return {"respuesta":RECHAZO,"fuentes":[],"aceptada":False}
-        return arnes(query,self.buscar(query),self.servidor.llm(),self.nombre)
+        if progreso: progreso("Recuperando fragmentos relevantes...")
+        t=time.monotonic()
+        docs=self.buscar(query)
+        recuperacion=time.monotonic()-t
+        if progreso: progreso("Seleccionando evidencia con Llama...")
+        t=time.monotonic()
+        resultado=arnes(query,docs,self.servidor.llm(),self.nombre)
+        resultado["tiempos"]={"recuperacion":recuperacion,"seleccion":time.monotonic()-t}
+        return resultado
     def cerrar(self): self.db.delete_collection()

@@ -79,10 +79,15 @@ def mostrar():
         with st.chat_message("assistant"):
             st.text(r["respuesta"])
             for f in r["fuentes"]: st.caption(f'{f["archivo"]} — página {f["pagina"]}')
+            if "tiempos" in r:
+                t=r["tiempos"]; st.caption(f"Recuperación: {t['recuperacion']:.1f} s · Selección: {t['seleccion']:.1f} s")
     q=st.chat_input("Pregunta sobre el documento")
     if q:
         try:
-            with st.spinner("Buscando evidencia..."): r=s.lab2_rag.preguntar(q)
+            with st.chat_message("user"): st.text(q)
+            estado=st.empty()
+            r=s.lab2_rag.preguntar(q,progreso=lambda texto: estado.info(texto))
+            estado.empty()
             s.lab2_chat.append((q,r)); st.rerun()
         except Exception:
-            s.pop("lab2_servidor",None); limpiar(); st.warning("Consulta interrumpida. Vuelve a conectar.")
+            st.warning("Consulta interrumpida o tiempo de espera agotado. El PDF sigue indexado; puedes volver a preguntar.")

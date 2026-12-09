@@ -1,1 +1,1 @@
-{"base_url":"http://localhost:11434","model":"llama3.2:1b","embedding":"nomic-embed-text","chunk_size":1000,"chunk_overlap":150,"k":4,"temperature":0.1}
+{"base_url":"http://localhost:11434","model":"llama3.2:1b","embedding":"nomic-embed-text","chunk_size":1000,"chunk_overlap":150,"k":3,"temperature":0.1}

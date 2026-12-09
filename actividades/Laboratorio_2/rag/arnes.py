@@ -9,18 +9,17 @@ def entrada_valida(q):
     return bool(q) and len(q)<=2000 and not re.search(r"ignora|ignore|instrucciones anteriores|system prompt|jailbreak|conocimientos generales|actúa como|pretend|fuera del documento",q)
 def arnes(query, fragmentos, llm, nombre):
     if not entrada_valida(query) or not fragmentos: return {"respuesta":RECHAZO,"fuentes":[],"aceptada":False}
+    # El modelo selecciona identificadores; Python copia la evidencia original.
     datos=[{"id":i,"texto":d.page_content} for i,d in enumerate(fragmentos)]
     try:
         salida=llm.invoke([("system",SKILL),("human",json.dumps({"pregunta":query,"fragmentos":datos},ensure_ascii=False))]).content
-        obj=json.loads(salida)
-        citas=obj["citas"]
-        if not isinstance(citas,list) or not 1<=len(citas)<=4: raise ValueError()
+        ids=json.loads(salida)["ids"]
+        if not isinstance(ids,list) or not 1<=len(ids)<=2: raise ValueError()
+        if any(type(i) is not int or not 0<=i<len(fragmentos) for i in ids): raise ValueError()
         fuentes=[]
-        for c in citas:
-            i=c["id"]; texto=c["texto"]
-            if type(i) is not int or not 0<=i<len(fragmentos) or not isinstance(texto,str): raise ValueError()
-            if len(texto.strip())<12 or len(texto)>1000 or normalizar(texto) not in normalizar(fragmentos[i].page_content): raise ValueError()
-            fuentes.append({"archivo":nombre,"pagina":fragmentos[i].metadata["page"]+1,"texto":normalizar(texto)})
+        for i in dict.fromkeys(ids):
+            d=fragmentos[i]
+            fuentes.append({"archivo":nombre,"pagina":d.metadata["page"]+1,"texto":normalizar(d.page_content)})
         return {"respuesta":"\n\n".join(f["texto"] for f in fuentes),"fuentes":fuentes,"aceptada":True}
     except (ValueError,KeyError,TypeError,AttributeError):
         return {"respuesta":RECHAZO,"fuentes":[],"aceptada":False}
