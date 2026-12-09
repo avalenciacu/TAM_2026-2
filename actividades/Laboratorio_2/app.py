@@ -13,9 +13,7 @@ try:
     elif section.startswith("03"):
         from series import mostrar
     else:
-        def mostrar():
-            st.header("Agente inteligente RAG")
-            st.info("Próximamente: implementación del agente inteligente.")
+        from rag_ui import mostrar
     mostrar()
 except Exception as exc:
     st.error("No se pudo completar esta sección. Las otras secciones siguen disponibles.")
