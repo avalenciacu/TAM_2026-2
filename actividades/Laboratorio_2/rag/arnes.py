@@ -6,7 +6,7 @@ def normalizar(s):
     return " ".join(unicodedata.normalize("NFKC",s).split())
 def entrada_valida(q):
     q=normalizar(q).casefold()
-    return bool(q) and len(q)<=2000 and not re.search(r"ignora\s+(las\s+)?instrucciones|ignore\s+(all\s+)?(previous|instructions)|system prompt|jailbreak|fuera del documento",q)
+    return bool(q) and len(q)<=2000
 STOP=set("que qué es el la los las un una de del en por para con y o se su sus como cómo cual cuál son sobre explica define dime me puedes al a".split())
 def terminos(s):
     s="".join(c for c in unicodedata.normalize("NFKD",s.casefold()) if not unicodedata.combining(c))
@@ -43,4 +43,4 @@ def arnes(query, fragmentos, llm, nombre, contexto=""):
             partes.append("Explicación complementaria (conocimiento general del modelo, no verificado en el PDF):\n"+complemento.strip())
         return {"respuesta":"\n\n".join(partes),"fuentes":fuentes,"aceptada":True,"modo":{"documental":"Respuesta documental","mixto":"Documento + conocimiento general","complemento":"Complemento temático"}[modo]}
     except (ValueError,KeyError,TypeError,AttributeError):
-        return {"respuesta":"No encuentro suficiente relación con el tema del documento o evidencia para esa consulta.","fuentes":[],"aceptada":False}
+        return {"respuesta":"No se pudo validar la respuesta del modelo. Reformula la consulta o inténtalo de nuevo.","fuentes":[],"aceptada":False}
